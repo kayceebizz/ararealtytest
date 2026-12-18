@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { RES, COM } from '@/lib/config'
+import BackButton from '@/components/BackButton'
 import PropertyCard from '@/components/PropertyCard'
 export const dynamic = 'force-dynamic'
 export default async function Search({ searchParams: sp }: any) {
@@ -10,7 +11,7 @@ export default async function Search({ searchParams: sp }: any) {
   const sort = sp.sort === 'low' ? ['advertised_price', true] : sp.sort === 'high' ? ['advertised_price', false] : sp.sort === 'area' ? ['area_sqft', false] : ['created_at', false]
   const { data } = await q.order(sort[0] as string, { ascending: sort[1] as boolean }).limit(60)
   const sel = (n: string, label: string, opts: any[]) => <div><label>{label}</label><select name={n} defaultValue={sp[n] || ''}><option value="">Any</option>{opts.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}</select></div>
-  return <main className="wrap"><h2>Find a property</h2>
+  return <main className="wrap"><BackButton href="/" label="Home" /><h2>Find a property</h2>
     <form className="search" action="/search" style={{ border: '1px solid var(--line)' }}>
       {sel('purpose', 'Buy or rent', [['sale', 'Buy'], ['rent', 'Rent']])}{sel('category', 'Category', [['residential', 'Residential'], ['commercial', 'Commercial']])}
       {sel('type', 'Property type', [...RES, ...COM].map(t => [t, t]))}{sel('society', 'Society', (socs || []).map((s: any) => [s.id, s.name]))}

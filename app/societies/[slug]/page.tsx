@@ -1,3 +1,4 @@
+import BackButton from '@/components/BackButton'
 import PropertyCard from '@/components/PropertyCard'
 import { notFound } from 'next/navigation'
 import { supabase, rupees, waLink } from '@/lib/supabase'
@@ -11,6 +12,7 @@ export default async function Society({ params }: any) {
   if (!s) notFound()
   const { data: props } = await supabase.from('properties').select('code,title,purpose,advertised_price,societies(name),property_images(path,is_cover,position)').eq('society_id', s.id).eq('status', 'published').order('created_at', { ascending: false })
   return <main className="wrap">
+    <BackButton href="/#societies" label="All societies" />
     <h1>{s.name}</h1><p className="mut">{s.overview || 'Overview to be added by ARA Realty.'}</p>
     {!props?.length && <p className="mut">No properties listed here right now.</p>}
     <div className="grid">{props?.map((p: any) => <PropertyCard key={p.code} p={p} />)}</div>

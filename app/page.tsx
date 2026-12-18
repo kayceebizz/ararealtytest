@@ -4,7 +4,7 @@ import PropertyCard from '@/components/PropertyCard'
 export const dynamic = 'force-dynamic'
 export default async function Home() {
   const { data: socs } = await supabase.from('societies').select('id,name,slug').eq('active', true).order('name')
-  const { data: props } = await supabase.from('properties').select('code,title,purpose,advertised_price,societies(name),property_images(path,is_cover,position)').eq('status', 'published').order('created_at', { ascending: false }).limit(6)
+  const { data: props, error: pe } = await supabase.from('properties').select('code,title,purpose,advertised_price,societies(name),property_images(path,is_cover,position)').eq('status', 'published').order('created_at', { ascending: false }).limit(6)
   return <main>
     <div className="hero"><div className="wrap">
       <h1>Property in Gurgaon, handled by people who know each society.</h1>
@@ -18,9 +18,10 @@ export default async function Home() {
     </div></div>
     <div className="wrap">
       <h2>Latest listings</h2>
-      {!props?.length && <p className="mut">No listings published yet.</p>}
+      {pe && <p className="note">Could not load listings: {pe.message}</p>}
+      {!pe && !props?.length && <p className="mut">No listings published yet.</p>}
       <div className="grid">{props?.map((p: any) => <PropertyCard key={p.code} p={p} />)}</div>
-      <h2>Browse by society</h2>
+      <h2 id="societies">Browse by society</h2>
       <div className="grid">{socs?.map((s: any) => <Link key={s.slug} className="soc" href={`/societies/${s.slug}`}>{s.name}</Link>)}</div>
     </div></main>
 }

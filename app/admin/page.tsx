@@ -114,7 +114,7 @@ export default function Admin() {
   const T = (k: string) => type && (TYPES[type] || []).includes(k)
   return <main className="wrap">
     <h1>ARA Realty admin</h1>
-    <p className="mut">{user.email} (login id {user.id.slice(0, 8)}) · {me ? (isAdmin ? 'Super Admin' : 'Staff') : 'No profile'} · <a href="#" onClick={async (e) => { e.preventDefault(); await supabase.auth.signOut(); setUser(null); setMe(null) }}>Log out</a></p>
+    <p className="mut">{user.email} (login id {user.id.slice(0, 8)}) · {me ? (isAdmin ? 'Super Admin' : 'Staff') : 'No profile'} · <a href="#" onClick={async (e) => { e.preventDefault(); await supabase.auth.signOut(); setUser(null); setMe(null) }}>Log out</a> · <a href="/">View website</a></p>
     {loaded && !isAdmin && <div className="note"><b>{me ? 'You are logged in as Staff.' : 'This login has no profile yet.'}</b> Only the Super Admin can add societies and staff.
       If you are the company owner and no Super Admin exists yet, <button className="btn sm" onClick={claim}>Make me Super Admin</button></div>}
     <div className="tabs">{tabs.map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div>
