@@ -117,3 +117,40 @@ drop trigger if exists log_properties on properties; create trigger log_properti
 drop trigger if exists log_tenancies on tenancies; create trigger log_tenancies after insert or update on tenancies for each row execute function log_change();
 drop trigger if exists log_private on property_private; create trigger log_private after insert or update on property_private for each row execute function log_change();
 drop trigger if exists log_fin on property_financials; create trigger log_fin after insert or update on property_financials for each row execute function log_change();
+
+-- ===== Step 4: property-type specs, documents, self-service admin claim, assignment history =====
+alter table properties add column if not exists specs jsonb not null default '{}'::jsonb;
+create table if not exists property_documents (id bigserial primary key, property_id bigint not null references properties, path text not null, name text,
+  uploaded_by uuid default auth.uid(), created_at timestamptz default now());
+alter table property_documents enable row level security;
+create policy "docs read" on property_documents for select using (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'owner')));
+create policy "docs add" on property_documents for insert with check (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'owner')));
+create policy "docs remove admin" on property_documents for delete using (is_admin());
+insert into storage.buckets (id, name, public) values ('property-docs','property-docs', false) on conflict do nothing;
+drop policy if exists "docs storage read" on storage.objects; drop policy if exists "docs storage add" on storage.objects; drop policy if exists "docs storage remove" on storage.objects; drop policy if exists "staff delete photos" on storage.objects;
+create policy "docs storage read" on storage.objects for select to authenticated using (bucket_id='property-docs' and exists(select 1 from properties p where p.id=((storage.foldername(name))[1])::bigint and can_see(p.society_id,'owner')));
+create policy "docs storage add" on storage.objects for insert to authenticated with check (bucket_id='property-docs' and exists(select 1 from properties p where p.id=((storage.foldername(name))[1])::bigint and can_see(p.society_id,'owner')));
+create policy "docs storage remove" on storage.objects for delete to authenticated using (bucket_id='property-docs' and is_admin());
+create policy "staff delete photos" on storage.objects for delete to authenticated using (bucket_id='property-images' and exists(select 1 from properties p where p.id=((storage.foldername(name))[1])::bigint and (is_admin() or has_society(p.society_id))));
+
+-- If no Super Admin exists yet, the logged-in user can claim the role from the admin page.
+create or replace function claim_super_admin() returns text language plpgsql security definer set search_path=public as $$
+declare who text;
+begin
+  if auth.uid() is null then return 'Please log in first.'; end if;
+  select full_name into who from profiles where role='super_admin' and active limit 1;
+  if who is not null then return 'A Super Admin already exists (' || who || '). Log in with that account.'; end if;
+  insert into profiles (id, full_name, role, active) values (auth.uid(), 'Administrator', 'super_admin', true)
+    on conflict (id) do update set role='super_admin', active=true;
+  return 'You are now the Super Admin. Reload the page.';
+end $$;
+grant execute on function claim_super_admin() to authenticated;
+
+create or replace function log_assign() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+  insert into activity_log (actor, action, entity, entity_id, detail) values (auth.uid(), lower(tg_op), 'staff_societies', coalesce(new.staff_id, old.staff_id)::text,
+    jsonb_build_object('society_id', coalesce(new.society_id, old.society_id)));
+  return coalesce(new, old);
+end $$;
+drop trigger if exists log_assign_trg on staff_societies;
+create trigger log_assign_trg after insert or delete on staff_societies for each row execute function log_assign();

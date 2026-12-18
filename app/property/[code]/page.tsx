@@ -1,7 +1,13 @@
 import { imgUrl } from '@/lib/images'
 import { notFound } from 'next/navigation'
+import { FIELDS } from '@/lib/config'
 import { supabase, rupees, waLink } from '@/lib/supabase'
 export const dynamic = 'force-dynamic'
+export async function generateMetadata({ params }: any) {
+  const { data: p } = await supabase.from('properties').select('title,status,purpose,societies(name)').eq('code', params.code.toUpperCase()).maybeSingle()
+  if (!p) return { title: 'Property not found' }
+  return { title: `${p.title} in ${(p as any).societies?.name}, Gurgaon | ARA Realty`, robots: p.status === 'published' ? undefined : { index: false } }
+}
 export default async function Property({ params }: any) {
   const { data: p } = await supabase.from('properties').select('*,societies(name),property_images(path,is_cover,position)').eq('code', params.code.toUpperCase()).maybeSingle()
   if (!p) notFound()
@@ -14,6 +20,7 @@ export default async function Property({ params }: any) {
     <p className="mut">{p.code} · {p.societies?.name} · {p.purpose === 'rent' ? 'For rent' : 'For sale'}{p.status !== 'published' && ` · ${p.status.toUpperCase()}`}</p>
     <h2>{rupees(p.advertised_price)}</h2>
     <p>{[p.bhk && `${p.bhk} BHK`, p.area_sqft && `${p.area_sqft} sq ft`, p.property_type].filter(Boolean).join(' · ')}</p>
+    <div className="specs">{Object.entries(p.specs || {}).map(([k, v]: any) => <div key={k}><span className="mut">{FIELDS[k]?.l || k}</span><b>{String(v)}</b></div>)}</div>
     <p>{p.description}</p>
     {p.status === 'published' && <a className="btn wa" href={waLink(msg)}>Enquire on WhatsApp</a>}
   </main>
