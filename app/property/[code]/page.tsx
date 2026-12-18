@@ -1,11 +1,15 @@
+import { imgUrl } from '@/lib/images'
 import { notFound } from 'next/navigation'
 import { supabase, rupees, waLink } from '@/lib/supabase'
 export const dynamic = 'force-dynamic'
 export default async function Property({ params }: any) {
-  const { data: p } = await supabase.from('properties').select('*,societies(name)').eq('code', params.code.toUpperCase()).maybeSingle()
+  const { data: p } = await supabase.from('properties').select('*,societies(name),property_images(path,is_cover,position)').eq('code', params.code.toUpperCase()).maybeSingle()
   if (!p) notFound()
+  const imgs = (p.property_images || []).slice().sort((a: any, b: any) => (b.is_cover ? 1 : 0) - (a.is_cover ? 1 : 0) || a.position - b.position)
   const msg = `Hello ARA Realty,\n\nI am interested in the following property:\n\nProperty: ${p.title}\nSociety: ${p.societies?.name}\nProperty ID: ${p.code}\nPrice: ${rupees(p.advertised_price)}\nAssigned Relationship Manager: ${p.manager_name || 'ARA Realty team'}\n\nPlease share more details and arrange a site visit.`
   return <main className="wrap">
+    {imgs.length > 0 && <><div className="gallery"><img className="main" src={imgUrl(imgs[0].path)} alt={p.title} />{imgs.slice(1, 3).map((i: any) => <img key={i.path} src={imgUrl(i.path)} alt="" loading="lazy" />)}</div>
+      {imgs.length > 3 && <div className="thumbs">{imgs.slice(3).map((i: any) => <img key={i.path} src={imgUrl(i.path)} alt="" loading="lazy" />)}</div>}</>}
     <h1>{p.title}</h1>
     <p className="mut">{p.code} · {p.societies?.name} · {p.purpose === 'rent' ? 'For rent' : 'For sale'}{p.status !== 'published' && ` · ${p.status.toUpperCase()}`}</p>
     <h2>{rupees(p.advertised_price)}</h2>
