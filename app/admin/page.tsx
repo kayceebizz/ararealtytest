@@ -113,7 +113,7 @@ export default function Admin() {
         <select name="status"><option value="draft">Save as draft</option><option value="published">Publish now</option></select>
         <button className="btn">Save property</button></form>
       <h2>Your properties</h2>
-      {props.map(p => <div className="row" key={p.id}><b>{p.code}</b><span>{p.title}</span><span className="mut">{p.societies?.name}</span>
+      {props.map(p => <div className="row" key={p.id}><a href={'/admin/property/' + p.id}><b>{p.code}</b></a><span>{p.title}</span><span className="mut">{p.societies?.name}</span>
         <select value={p.status} onChange={e => setStatus(p.id, e.target.value)}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></div>)}</>}
 
     {tab === 'societies' && isAdmin && <>
@@ -125,6 +125,7 @@ export default function Admin() {
       <h2>Staff and their societies</h2>{!staff.length && <p className="mut">No staff yet.</p>}
       {staff.map(s => <div key={s.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
         <div className="row" style={{ border: 0 }}><b>{s.full_name}</b><span className="mut">{s.active ? 'Active' : 'Deactivated'}</span><button className="btn" onClick={() => toggleStaff(s)}>{s.active ? 'Deactivate' : 'Reactivate'}</button></div>
+        <div className="mut" style={{ fontSize: 14 }}>Can view: {[['can_view_owner', 'Owner details'], ['can_view_tenant', 'Tenant details'], ['can_view_financials', 'Financials']].map(([c, l]) => <label className="chk" key={c}><input type="checkbox" checked={!!s[c]} onChange={async () => { await supabase.from('profiles').update({ [c]: !s[c] }).eq('id', s.id); done('Permission updated.') }} />{l}</label>)}</div>
         {socs.filter(x => x.active).map(x => { const on = assign.some(a => a.staff_id === s.id && a.society_id === x.id); return <label className="chk" key={x.id}><input type="checkbox" checked={on} onChange={() => toggleAssign(s.id, x.id, on)} />{x.name}</label> })}</div>)}</>}
 
     {tab === 'leads' && isAdmin && <>

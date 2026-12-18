@@ -51,9 +51,6 @@ create policy "staff see own societies" on properties for select using (is_admin
 create policy "staff add in own societies" on properties for insert with check (is_admin() or has_society(society_id));
 create policy "staff edit in own societies" on properties for update using (is_admin() or has_society(society_id));
 create policy "admin deletes" on properties for delete using (is_admin());
-create policy "private for admin and assigned staff" on property_private for all
-  using (is_admin() or exists(select 1 from properties p where p.id=property_id and has_society(p.society_id)))
-  with check (is_admin() or exists(select 1 from properties p where p.id=property_id and has_society(p.society_id)));
 create policy "admin reads log" on activity_log for select using (is_admin());
 create policy "admin manages leads" on leads for all using (is_admin()) with check (is_admin());
 create policy "staff see assigned leads" on leads for select using (assigned_to=auth.uid());
@@ -72,3 +69,51 @@ insert into societies (name, slug) values ('DLF Garden City','dlf-garden-city'),
 ('SARE Homes','sare-homes'),('Shanti Vihar','shanti-vihar'),('Signature Global Orchard Avenue','signature-global-orchard-avenue'),('Signature Global The Roselia','signature-global-the-roselia'),
 ('Signature Global Proxima','signature-global-proxima'),('Pyramid Elite','pyramid-elite'),('MRG Balcony','mrg-balcony'),('ROF Amaltas','rof-amaltas'),('GLS Avenue 51','gls-avenue-51'),
 ('ROF Ananda','rof-ananda'),('Ramsons Kshitij','ramsons-kshitij'),('M3M Soulitude','m3m-soulitude') on conflict (slug) do nothing;
+
+-- ===== Step 3: owner, tenant, financial records, permissions, history =====
+alter table profiles add column if not exists can_view_owner boolean not null default false;
+alter table profiles add column if not exists can_view_tenant boolean not null default false;
+alter table profiles add column if not exists can_view_financials boolean not null default false;
+alter table property_private add column if not exists alt_phone text;
+alter table property_private add column if not exists whatsapp text;
+alter table property_private add column if not exists email text;
+alter table property_private add column if not exists ownership_verified boolean default false;
+create table if not exists tenancies (id bigserial primary key, property_id bigint not null references properties, tenant_name text not null, phone text, email text,
+  move_in date, lease_start date, lease_end date, move_out date, monthly_rent numeric, security_deposit numeric, is_current boolean not null default true, notes text, created_at timestamptz default now());
+create index if not exists tenancies_prop_idx on tenancies (property_id);
+create table if not exists property_financials (property_id bigint primary key references properties, final_value numeric, rent_amount numeric, security_deposit numeric,
+  maintenance numeric, brokerage numeric, commission_agreed numeric, commission_received numeric, notes text);
+alter table tenancies enable row level security; alter table property_financials enable row level security;
+
+create or replace function can_see(sid bigint, kind text) returns boolean language sql security definer stable set search_path=public as
+$$ select is_admin() or exists(select 1 from staff_societies ss join profiles p on p.id=ss.staff_id where ss.staff_id=auth.uid() and ss.society_id=sid and p.active
+   and case kind when 'owner' then p.can_view_owner when 'tenant' then p.can_view_tenant else p.can_view_financials end) $$;
+create policy "owner data by permission" on property_private for all
+  using (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'owner')))
+  with check (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'owner')));
+create policy "tenant data by permission" on tenancies for all
+  using (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'tenant')))
+  with check (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'tenant')));
+create policy "financials by permission" on property_financials for all
+  using (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'financial')))
+  with check (exists(select 1 from properties p where p.id=property_id and can_see(p.society_id,'financial')));
+
+-- Automatic history (the database writes it, so nobody can skip it). Private values are never copied into the log.
+create or replace function log_change() returns trigger language plpgsql security definer set search_path=public as $$
+declare pid text; d jsonb := '{}'::jsonb;
+begin
+  pid := case when tg_table_name='properties' then new.id::text else to_jsonb(new)->>'property_id' end;
+  if tg_table_name='properties' and tg_op='UPDATE' then
+    if new.status is distinct from old.status then d := d || jsonb_build_object('status', jsonb_build_array(old.status, new.status)); end if;
+    if new.advertised_price is distinct from old.advertised_price then d := d || jsonb_build_object('price', jsonb_build_array(old.advertised_price, new.advertised_price)); end if;
+    if new.manager_name is distinct from old.manager_name then d := d || jsonb_build_object('manager', jsonb_build_array(old.manager_name, new.manager_name)); end if;
+    if d = '{}'::jsonb then return new; end if;
+  end if;
+  if tg_table_name='tenancies' then d := jsonb_build_object('tenant', new.tenant_name, 'current', new.is_current); end if;
+  insert into activity_log (actor, action, entity, entity_id, detail) values (auth.uid(), lower(tg_op), tg_table_name, pid, d);
+  return new;
+end $$;
+drop trigger if exists log_properties on properties; create trigger log_properties after insert or update on properties for each row execute function log_change();
+drop trigger if exists log_tenancies on tenancies; create trigger log_tenancies after insert or update on tenancies for each row execute function log_change();
+drop trigger if exists log_private on property_private; create trigger log_private after insert or update on property_private for each row execute function log_change();
+drop trigger if exists log_fin on property_financials; create trigger log_fin after insert or update on property_financials for each row execute function log_change();
